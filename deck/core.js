@@ -8,7 +8,7 @@ const { Obs } = require('./obs');
 
 const V = 1;
 /** 見本の版。保存ファイルの sampleV がこれより古い時は、見本で上書きする(v0.5.2:まだ誰も使っていないので、v0.5.0 の古い見本を新しい見本に入れ替える。ユーザーの指示 2026-12-24) */
-const SAMPLE_V = 3;
+const SAMPLE_V = 4;
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -31,8 +31,8 @@ function samplePages() {
   main.keys['0,3'] = k({ type: 'slider', title: 'デスクトップ音声', bind: { kind: 'obs-volume', input: 'デスクトップ音声' }, orient: 'h' });
   main.keys['0,4'] = k({ type: 'display', title: '', display: { kind: 'clock' }, color: dark });
   main.keys['1,0'] = k({ type: 'button', title: '離席', icon: '🌙', color: '#4338ca', onBusy: 'ignore', actions: { press: [{ t: 'obs.mute', input: 'マイク', op: 'mute' }, { t: 'wait', s: 0.3 }, { t: 'cf.set', name: AWAY, op: 'on' }] } });
-  main.keys['1,1'] = k({ type: 'button', title: 'ただいま', icon: '☀', color: '#b45309', actions: { press: [{ t: 'cf.set', name: AWAY, op: 'off' }, { t: 'obs.mute', input: 'マイク', op: 'unmute' }, fx('拍手(ボタン用)')] } });
-  main.keys['1,2'] = k({ type: 'folder', title: 'リアクション', icon: '⚡', folder: se.id });
+  main.keys['1,1'] = k({ type: 'button', title: 'ただいま', icon: '☀', color: '#b45309', actions: { press: [{ t: 'cf.set', name: AWAY, op: 'off' }, { t: 'obs.mute', input: 'マイク', op: 'unmute' }, fx('復活!')] } });
+  main.keys['1,2'] = k({ type: 'folder', title: 'リアクション', icon: '📁', folder: se.id });
   main.keys['1,3'] = k({ type: 'button', title: 'ランダム', icon: '🎲', color: '#7c3aed', actions: { press: [{ t: 'random', items: [cf('草'), cf('拍手'), cf('ビックリ!')] }] } });
   main.keys['1,4'] = k({ type: 'display', title: '配信', display: { kind: 'obs-elapsed' }, color: dark });
   main.keys['2,0'] = k({ type: 'button', title: '全部止める', icon: '⏹', color: '#475569', actions: { press: [{ t: 'cf.stop' }] } });
@@ -54,7 +54,7 @@ function samplePages() {
   tools.keys['0,2'] = k({ type: 'button', title: '-1', icon: '➖', actions: { press: [{ t: 'deck.counter', key: 'デス', op: 'dec' }] } });
   tools.keys['0,3'] = k({ type: 'display', title: 'タイマー', display: { kind: 'timer', name: 'タイマー' }, color: dark, actions: { press: [{ t: 'deck.timer', key: 'タイマー', op: 'toggle' }], dbl: [{ t: 'deck.timer', key: 'タイマー', op: 'reset' }] } });
   tools.keys['0,4'] = k({ type: 'display', title: '録画', display: { kind: 'rec-elapsed' }, color: dark });
-  tools.keys['1,0'] = k({ type: 'toggle', title: '仮想カメラ', icon: '📷', bind: { kind: 'obs-vcam' }, states: { on: { color: green }, off: { color: gray } } });
+  tools.keys['1,0'] = k({ type: 'toggle', title: '仮想カメラ', icon: '🎥', bind: { kind: 'obs-vcam' }, states: { on: { color: green }, off: { color: gray } } });
   tools.keys['1,1'] = k({ type: 'toggle', title: 'リプレイ', icon: '⏪', bind: { kind: 'obs-replay' }, states: { on: { title: 'リプレイ中', color: green }, off: { color: gray } } });
   tools.keys['1,2'] = k({ type: 'toggle', title: 'スタジオ', icon: '🎞', bind: { kind: 'obs-studio' }, states: { on: { color: green }, off: { color: gray } } });
   tools.keys['1,3'] = k({ type: 'button', title: '録画を一時停止', icon: '⏸', actions: { press: [{ t: 'obs.record', op: 'pausetoggle' }] } });

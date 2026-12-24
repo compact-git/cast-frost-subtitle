@@ -61,10 +61,10 @@ function init(E) {
       if (deck.d.onTop !== false) win.setAlwaysOnTop(true, 'floating');
       win.showInactive();
     }
-    send('edit', editing);
+    send('edit', { on: editing, normal: editing ? normal : null });
   }
 
-  ipcMain.handle('deck:get', () => ({ deck: deck.d, vals: deck.snapshot(), obs: { state: deck.obs.state, error: deck.obs.error }, cf: { ready: deck.cf.ready, buttons: deck.cf.buttons }, version: app.getVersion(), editing }));
+  ipcMain.handle('deck:get', () => ({ deck: deck.d, vals: deck.snapshot(), obs: { state: deck.obs.state, error: deck.obs.error }, cf: { ready: deck.cf.ready, buttons: deck.cf.buttons }, version: app.getVersion(), editing, normal: editing ? normal : null }));
   ipcMain.on('deck:press', (_e, id, kind) => deck.press(String(id), kind));
   ipcMain.on('deck:slide', (_e, id, v) => deck.slide(String(id), v));
   ipcMain.on('deck:save', (_e, d) => { deck.setDeck(d); if (win) { win.setAlwaysOnTop(!editing && deck.d.onTop !== false, 'floating'); } });

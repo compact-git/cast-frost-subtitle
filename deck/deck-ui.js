@@ -7,6 +7,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
   const clone = o => JSON.parse(JSON.stringify(o));
 
+  let NORMAL = null;   // 編集の前の窓の大きさ(編集中も、ボタンをその大きさ・縦横比で出す)
   let D = null, VALS = {}, OBS = { state: 'off' }, CF = { ready: false, buttons: [] }, EDIT = false;
   let cur = null;          // 今出しているページ(またはフォルダー)の id
   let stack = [];          // フォルダーを開いた時の戻り先
@@ -125,7 +126,18 @@
     $('#dObs').title = 'OBS:' + (OBS.state === 'on' ? 'つながっています' : OBS.error || 'つながっていません');
     $('#dCf').className = 'dot' + (VALS['cf-connected'] ? ' on' : '');
     $('#dCf').title = 'Cast Frost Web:' + (VALS['cf-connected'] ? 'つながっています' : 'つながっていません(アプリを開くとつながります)');
+    fitGrid();
     if (EDIT) renderEditor();
+  }
+  /** 編集中は、編集の前と同じボタンの大きさ・縦横比で並べる。入りきらない時だけ、同じ縦横比のまま縮める */
+  function fitGrid() {
+    const g = $('#grid'), st = $('#stage');
+    if (!EDIT || !NORMAL) { g.style.flex = ''; g.style.width = ''; g.style.height = ''; g.style.margin = ''; return; }
+    const pagerH = $('#pager').hidden ? 0 : 24;
+    const gw = NORMAL.width - 12, gh = NORMAL.height - 28 - 12 - pagerH;
+    const aw = st.clientWidth - 12, ah = st.clientHeight - 12 - pagerH;
+    const k = Math.min(1, aw / gw, ah / gh);
+    g.style.flex = 'none'; g.style.width = Math.floor(gw * k) + 'px'; g.style.height = Math.floor(gh * k) + 'px'; g.style.margin = '0 auto';
   }
   /** 値だけ変わった時(表示の部品・状態):編集の欄は作り直さない */
   function refresh() {
@@ -226,7 +238,7 @@
   const BINDS_TOGGLE = [['', '(つながない:押すたびにオン/オフ)'], ['obs-mute', 'OBS:音声がオン(ミュートしていない)'], ['obs-stream', 'OBS:配信中'], ['obs-record', 'OBS:録画中'], ['obs-replay', 'OBS:リプレイバッファ'], ['obs-vcam', 'OBS:仮想カメラ'], ['obs-studio', 'OBS:スタジオモード'], ['obs-scene', 'OBS:このシーンを出している'], ['obs-visible', 'OBS:ソースを表示している'], ['obs-filter', 'OBS:フィルターがオン'], ['cf-on', 'Cast Frost:⚡ 発動(出しっぱなし)を出している']];
   const DISPLAYS = [['clock', '🕐 時計'], ['date', '📅 日付'], ['obs-elapsed', '📡 配信の経過時間(OBS)'], ['rec-elapsed', '⏺ 録画の経過時間(OBS)'], ['cpu', '🧮 CPU 使用率(OBS)'], ['counter', '🔢 カウンター'], ['timer', '⏱ タイマー・ストップウォッチ']];
   const ACTS = [
-    ['OBS', [['obs.scene', '🎬 シーンの切り替え'], ['obs.stream', '📡 配信'], ['obs.record', '⏺ 録画'], ['obs.mute', '🎤 音声のミュート'], ['obs.volume', '🔊 音声の音量'], ['obs.visible', '👁 ソースの表示'], ['obs.filter', '✨ フィルター'], ['obs.replay', '⏪ リプレイバッファ'], ['obs.vcam', '📷 仮想カメラ'], ['obs.preview', '🎞 プレビューのシーン(スタジオモード)'], ['obs.transition', '🔁 スタジオモードの切り替え'], ['obs.shot', '📸 スクリーンショット']]],
+    ['OBS', [['obs.scene', '🎬 シーンの切り替え'], ['obs.stream', '📡 配信'], ['obs.record', '⏺ 録画'], ['obs.mute', '🎤 音声のミュート'], ['obs.volume', '🔊 音声の音量'], ['obs.visible', '👁 ソースの表示'], ['obs.filter', '✨ フィルター'], ['obs.replay', '⏪ リプレイバッファ'], ['obs.vcam', '🎥 仮想カメラ'], ['obs.preview', '🎞 プレビューのシーン(スタジオモード)'], ['obs.transition', '🔁 スタジオモードの切り替え'], ['obs.shot', '📸 スクリーンショット']]],
     ['Cast Frost', [['cf.press', '⚡ 発動のボタンを押す'], ['cf.set', '⚡ 出しっぱなしを出す/消す'], ['cf.stop', '⏹ 演出・発動を全部止める'], ['cf.fx', '🎆 演出を出す(見本の名前・金額で)']]],
     ['Deck', [['wait', '⏱ 待つ'], ['seq', '⬇ 順番に(グループ)'], ['par', '⇉ 同時に(グループ)'], ['random', '🎲 ランダム(グループから1つ)'], ['deck.page', '📄 ページへ'], ['deck.folder', '📁 フォルダーを開く'], ['deck.back', '↩ 戻る'], ['deck.counter', '🔢 カウンター'], ['deck.timer', '⏱ タイマー']]],
   ];
@@ -487,9 +499,10 @@
   API.on('obs', o => { OBS = o; refresh(); });
   API.on('cf', c => { CF = c; Object.keys(LISTS).filter(k => k.startsWith('cf|')).forEach(k => delete LISTS[k]); });
   API.on('deck', d => { if (!EDIT) { D = d; render(); } });
-  API.on('edit', on => { EDIT = !!on; sel = null; if (!EDIT) $('#editor').hidden = true; render(); });
+  API.on('edit', e => { const on = e && typeof e === 'object' ? e.on : e; EDIT = !!on; NORMAL = on && e && e.normal ? e.normal : null; sel = null; if (!EDIT) $('#editor').hidden = true; render(); });
+  window.addEventListener('resize', () => fitGrid());
   API.on('nav', a => { if (a.t === 'deck.page') { if (a.to === 'next') pageStep(1); else if (a.to === 'prev') pageStep(-1); else goPage(a.to); } else if (a.t === 'deck.folder') openFolder(a.id); else if (a.t === 'deck.back') back(); });
   API.on('fail', f => { const n = document.querySelector(`.key[data-id="${f.id}"]`); if (n) { n.classList.remove('fail'); void n.offsetWidth; n.classList.add('fail'); } toast('⚠ ' + f.message); });
-  API.get().then(s => { D = s.deck; VALS = s.vals; OBS = s.obs; CF = s.cf; EDIT = !!s.editing; cur = D.pages[0].id; render(); });
+  API.get().then(s => { D = s.deck; VALS = s.vals; OBS = s.obs; CF = s.cf; EDIT = !!s.editing; NORMAL = s.normal || null; cur = D.pages[0].id; render(); });
   window.__deck = { get D() { return D; }, render };
 })();

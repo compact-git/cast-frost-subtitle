@@ -41,7 +41,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #toast{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:5px 12px;border-radius:10px;font-size:12px;max-width:90%;z-index:9}
 /* ---- 編集 ---- */
 body.editing #stage{flex:0 0 52%;border-right:1px solid var(--line)}
-#editor{flex:1;overflow:auto;background:var(--pane);padding:8px 10px 30px;user-select:text}
+#editor{flex:1;overflow:hidden;background:var(--pane);user-select:text}
 .ebar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px;border-bottom:1px solid var(--line);background:var(--pane)}
 .btn{background:var(--in);border:1px solid var(--line);border-radius:8px;padding:3px 9px;cursor:pointer}
 .btn:hover{border-color:var(--acc)}
@@ -71,3 +71,17 @@ h4{margin:10px 0 4px;font-size:13px;color:var(--mut)}
 .palette .pi:hover{border-color:var(--acc)}
 .pg{font-size:11px;color:var(--mut);width:100%;margin-top:4px}
 .empty-note{color:var(--mut);padding:8px}
+
+/* 大きさを変える つかみ(端 8px・角 18px。編集中は出さない) */
+.rz{position:fixed;z-index:20;-webkit-app-region:no-drag}
+.rz[data-edge="l"]{left:0;top:28px;bottom:18px;width:7px;cursor:ew-resize}
+.rz[data-edge="r"]{right:0;top:28px;bottom:18px;width:7px;cursor:ew-resize}
+.rz[data-edge="b"]{left:18px;right:18px;bottom:0;height:7px;cursor:ns-resize}
+.rz[data-edge="bl"]{left:0;bottom:0;width:18px;height:18px;cursor:nesw-resize}
+.rz[data-edge="br"]{right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;font-size:12px;line-height:18px;text-align:center;color:var(--mut);opacity:.7}
+.rz[data-edge="br"]:hover{opacity:1;color:var(--acc)}
+body.editing .rz{display:none}
+#editor{display:flex;flex-direction:column;padding:0}
+#editor .escroll{flex:1;overflow:auto;padding:8px 10px 20px}
+#editor .efoot{flex:0 0 auto;display:flex;gap:8px;align-items:center;padding:7px 10px;border-top:1px solid var(--line);background:var(--bar)}
+.ksec{border-top:2px solid var(--acc);margin-top:14px;padding-top:4px}

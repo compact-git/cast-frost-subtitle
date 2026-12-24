@@ -180,6 +180,16 @@
     if (k.type === 'display' && !hasAct(k, kind)) return;
     API.press(k.id, kind);
   }
+  document.querySelectorAll('.rz').forEach(h => {
+    h.addEventListener('pointerdown', ev => {
+      if (EDIT) return; ev.preventDefault(); h.setPointerCapture(ev.pointerId);
+      const sx = ev.screenX, sy = ev.screenY, edge = h.dataset.edge; let raf = 0, last = null;
+      API.resize(edge, 0, 0, 'start');
+      const mv = e => { last = [e.screenX - sx, e.screenY - sy]; if (!raf) raf = requestAnimationFrame(() => { raf = 0; API.resize(edge, last[0], last[1], 'move'); }); };
+      const upH = e => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', upH); h.removeEventListener('pointercancel', upH); cancelAnimationFrame(raf); API.resize(edge, e.screenX - sx, e.screenY - sy, 'end'); };
+      h.addEventListener('pointermove', mv); h.addEventListener('pointerup', upH); h.addEventListener('pointercancel', upH);
+    });
+  });
   $('#back').onclick = back;
   $('#pPrev').onclick = () => pageStep(-1);
   $('#pNext').onclick = () => pageStep(1);
@@ -244,6 +254,12 @@
     });
     return box;
   }
+  /** ⚡ 発動のボタンを選ぶ。見本など名前だけの時は、その名前で探す */
+  function cfPick(a) {
+    const b = pick(a, 'id', 'cf', '', 'ボタン');
+    if (a.id || !a.name) return b;
+    return el('span', {}, el('span', { className: 'hint', textContent: `「${a.name}」(名前で探す)→ ` }), b);
+  }
   const opSel = (a, opts, def) => { if (!a.op) a.op = def; const s = el('select', { onchange: () => { a.op = s.value; commit(false); } }); opts.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t }))); s.value = a.op; return s; };
   const num = (a, f, min, max, step, unit) => el('label', {}, el('input', { type: 'number', min, max, step, value: a[f] != null ? a[f] : '', oninput: ev => { a[f] = Number(ev.target.value); commit(false); } }), unit || '');
   function actParams(a) {
@@ -258,8 +274,8 @@
       case 'obs.visible': return [pick(a, 'scene', 'scenes', '', 'シーン名', render), a.scene ? pick(a, 'source', 'items', a.scene, 'ソース名') : el('span', { className: 'hint', textContent: '(シーンを選ぶとソースが出ます)' }), opSel(a, [['toggle', '切り替え'], ['show', '出す'], ['hide', '隠す']], 'toggle')];
       case 'obs.filter': return [pick(a, 'source', 'sources', '', 'ソース名', render), a.source ? pick(a, 'filter', 'filters', a.source, 'フィルター名') : el('span', { className: 'hint', textContent: '(ソースを選ぶとフィルターが出ます)' }), opSel(a, [['toggle', '切り替え'], ['on', 'オン'], ['off', 'オフ']], 'toggle'), el('span', { className: 'hint', textContent: '戻すまで' }), num(a, 'secs', 0, 3600, 0.5, '秒(0=戻さない)')];
       case 'obs.shot': return [el('span', { className: 'hint', textContent: '今の配信画面を「ピクチャ\\Cast Frost Deck」に保存' })];
-      case 'cf.press': return [pick(a, 'id', 'cf', '', 'ボタン')];
-      case 'cf.set': return [pick(a, 'id', 'cf', '', 'ボタン'), opSel(a, [['on', '出す'], ['off', '消す']], 'on')];
+      case 'cf.press': return [cfPick(a)];
+      case 'cf.set': return [cfPick(a), opSel(a, [['on', '出す'], ['off', '消す']], 'on')];
       case 'wait': return [num(a, 's', 0, 3600, 0.1, '秒')];
       case 'deck.page': { const s = el('select', { onchange: () => { a.to = s.value; commit(false); } }, el('option', { value: 'next', textContent: '次のページ' }), el('option', { value: 'prev', textContent: '前のページ' }), ...D.pages.map(p => el('option', { value: p.id, textContent: '📄 ' + p.name }))); s.value = a.to || 'next'; if (!a.to) a.to = 'next'; return [s]; }
       case 'deck.folder': { const s = el('select', { onchange: () => { a.id = s.value; commit(false); } }, el('option', { value: '', textContent: '(選ぶ)' }), ...D.folders.map(p => el('option', { value: p.id, textContent: '📁 ' + p.name }))); s.value = a.id || ''; return [s]; }
@@ -332,7 +348,15 @@
   }
 
   function renderEditor() {
-    const E = $('#editor'); E.hidden = false; E.innerHTML = '';
+    const E0 = $('#editor'); E0.hidden = false;
+    const old = E0.querySelector('.escroll'), top0 = old ? old.scrollTop : 0, selKey = sel ? (cur + '|' + sel.slot) : '';
+    E0.innerHTML = '';
+    const E = el('div', { className: 'escroll' });
+    const foot = el('div', { className: 'efoot' },
+      el('button', { type: 'button', className: 'btn pri', textContent: '✓ 保存して編集を終わる', onclick: () => { API.save(clone(D)); API.edit(false); } }),
+      el('span', { className: 'hint', textContent: '変えたところは、そのつど自動で保存しています' }));
+    E0.append(E, foot);
+    const done = () => { if (selKey && selKey !== renderEditor.lastSel) { const k = E.querySelector('.ksec'); if (k) { E.scrollTop = top0; k.scrollIntoView({ block: 'start', behavior: 'smooth' }); } } else E.scrollTop = top0; renderEditor.lastSel = selKey; };
     makeDraggable();
     const p = curPage();
     // ---- 全体・ページ ----
@@ -349,26 +373,27 @@
       isPage ? el('button', { type: 'button', className: 'btn sm', textContent: '→', title: 'ページの順番を後ろへ', disabled: idx === D.pages.length - 1, onclick: () => { D.pages.splice(idx + 1, 0, D.pages.splice(idx, 1)[0]); commit(); } }) : null,
       el('button', { type: 'button', className: 'btn sm', textContent: '⧉', title: '複製', onclick: () => { const c = clone(p); c.id = uid(); c.name += 'のコピー'; Object.values(c.keys).forEach(k => { k.id = uid(); }); (isPage ? D.pages : D.folders).splice(idx + 1, 0, c); cur = c.id; commit(); } }),
       el('button', { type: 'button', className: 'btn sm ng', textContent: '🗑', title: '消す', onclick: () => { if (isPage && D.pages.length < 2) return toast('ページは1枚は要ります'); if (!confirm(`「${p.name}」を消しますか?`)) return; (isPage ? D.pages : D.folders).splice(idx, 1); cur = D.pages[0].id; stack = []; sel = null; commit(); } }),
-      el('span', { className: 'grow' }),
-      el('button', { type: 'button', className: 'btn pri', textContent: '✓ 完了', onclick: () => { API.save(clone(D)); API.edit(false); } })));
+      el('span', { className: 'grow' })));
     const dd = dims(p);
     E.append(el('div', { className: 'row' },
       field('このページの列×行 ', el('span', {}, el('input', { type: 'number', min: 1, max: 12, value: p.cols || '', placeholder: String(D.cols), oninput: ev => { p.cols = Number(ev.target.value) || 0; commit(); } }), '×', el('input', { type: 'number', min: 1, max: 8, value: p.rows || '', placeholder: String(D.rows), oninput: ev => { p.rows = Number(ev.target.value) || 0; commit(); } }))),
       el('span', { className: 'hint', textContent: `空なら全体の ${D.cols}×${D.rows}(今 ${dd.cols}×${dd.rows})` })));
+    E.append(globalForm());
+    const K = el('div', { className: 'ksec' }); E.append(K);
 
     // ---- 部品 ----
     if (!sel) {
-      E.append(el('p', { className: 'hint', textContent: '左のマスを押すと、その部品を編集します。部品はドラッグで動かせます。' }));
-      E.append(globalForm());
+      K.append(el('h3', { textContent: '🔘 部品の設定' }), el('p', { className: 'hint', textContent: '左のマスを押すと、ここにその部品の設定が出ます。部品はドラッグで動かせます。' }));
+      done();
       return;
     }
     const slot = sel.slot;
-    if (p.folder && slot === '0,0') { E.append(el('p', { className: 'hint', textContent: 'フォルダーの左上は「↩ 戻る」の場所です(変えられません)。' })); E.append(globalForm()); return; }
+    if (p.folder && slot === '0,0') { K.append(el('p', { className: 'hint', textContent: 'フォルダーの左上は「↩ 戻る」の場所です(変えられません)。' })); done(); return; }
     const pinned = !p.folder && !!D.pinned[slot];
     let k = pinned ? D.pinned[slot] : p.keys[slot];
     if (!k) {
-      E.append(el('h3', { textContent: `マス ${slot.split(',').map(n => Number(n) + 1).join('行')}列 :空き` }));
-      E.append(el('div', { className: 'row' }, ...KEY_TYPES.map(([t, name]) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: () => {
+      K.append(el('h3', { textContent: `マス ${slot.split(',').map(n => Number(n) + 1).join('行')}列 :空き` }));
+      K.append(el('div', { className: 'row' }, ...KEY_TYPES.map(([t, name]) => el('button', { type: 'button', className: 'btn', textContent: name, onclick: () => {
         const nk = { id: uid(), type: t, title: '', icon: '', actions: {} };
         if (t === 'display') nk.display = { kind: 'clock' };
         if (t === 'slider') { nk.bind = { kind: 'obs-volume' }; nk.title = '音量'; }
@@ -377,55 +402,55 @@
         if (t === 'pagenav') nk.nav = 'next';
         p.keys[slot] = nk; evTab = t === 'toggle' ? 'on' : 'press'; commit();
       } }))));
-      E.append(globalForm());
+      done();
       return;
     }
-    E.append(el('h3', { textContent: (KEY_TYPES.find(x => x[0] === k.type) || ['', k.type])[1] }));
-    E.append(el('div', { className: 'row' },
+    K.append(el('h3', { textContent: (KEY_TYPES.find(x => x[0] === k.type) || ['', k.type])[1] }));
+    K.append(el('div', { className: 'row' },
       field('名前 ', textIn(k, 'title', '', 10)), field('アイコン ', iconIn(k, 'icon')), field('色 ', colorIn(k, 'color'))));
-    if (!p.folder) E.append(el('div', { className: 'row' }, el('label', {}, el('input', { type: 'checkbox', checked: pinned, onchange: ev => { if (ev.target.checked) { if (D.pinned[slot]) return toast('このマスにはもう「どのページにも出す」部品があります'); D.pinned[slot] = k; delete p.keys[slot]; } else { delete D.pinned[slot]; p.keys[slot] = k; } commit(); } }), '📌 どのページにも出す(同じ場所)')));
+    if (!p.folder) K.append(el('div', { className: 'row' }, el('label', {}, el('input', { type: 'checkbox', checked: pinned, onchange: ev => { if (ev.target.checked) { if (D.pinned[slot]) return toast('このマスにはもう「どのページにも出す」部品があります'); D.pinned[slot] = k; delete p.keys[slot]; } else { delete D.pinned[slot]; p.keys[slot] = k; } commit(); } }), '📌 どのページにも出す(同じ場所)')));
     if (k.type === 'toggle') {
-      E.append(bindForm(k, BINDS_TOGGLE));
+      K.append(bindForm(k, BINDS_TOGGLE));
       if (!k.states) k.states = { on: {}, off: {} };
-      ['on', 'off'].forEach(s => { const o = k.states[s] || (k.states[s] = {}); E.append(el('div', { className: 'row' }, el('b', { textContent: s === 'on' ? '🟢 オンの時' : '⚪ オフの時' }), field('名前 ', textIn(o, 'title', '(同じ)', 8)), field('アイコン ', iconIn(o, 'icon')), field('色 ', colorIn(o, 'color')))); });
-      E.append(el('p', { className: 'hint', textContent: '状態は「つなぐ相手」の今の状態に合わせます。マクロや OBS の画面など、ほかのやり方で変えても、同じ相手につないだ部品は全部いっしょに変わります。押すと相手をひっくり返し、そのあと下のマクロ(オンにした時/オフにした時)を動かします。' }));
+      ['on', 'off'].forEach(s => { const o = k.states[s] || (k.states[s] = {}); K.append(el('div', { className: 'row' }, el('b', { textContent: s === 'on' ? '🟢 オンの時' : '⚪ オフの時' }), field('名前 ', textIn(o, 'title', '(同じ)', 8)), field('アイコン ', iconIn(o, 'icon')), field('色 ', colorIn(o, 'color')))); });
+      K.append(el('p', { className: 'hint', textContent: '状態は「つなぐ相手」の今の状態に合わせます。マクロや OBS の画面など、ほかのやり方で変えても、同じ相手につないだ部品は全部いっしょに変わります。押すと相手をひっくり返し、そのあと下のマクロ(オンにした時/オフにした時)を動かします。' }));
     }
     if (k.type === 'slider') {
-      E.append(bindForm(k, [['obs-volume', 'OBS:音声ソースの音量']]));
-      E.append(el('div', { className: 'row' }, field('向き ', (() => { const s = el('select', { onchange: () => { k.orient = s.value; commit(); } }, el('option', { value: 'h', textContent: '横' }), el('option', { value: 'v', textContent: '縦' })); s.value = k.orient || 'h'; return s; })())));
-      E.append(el('p', { className: 'hint', textContent: 'Windows の音量・アプリごとの音量・Cast Frost の読み上げ・効果音は、次の段階で足します。' }));
+      K.append(bindForm(k, [['obs-volume', 'OBS:音声ソースの音量']]));
+      K.append(el('div', { className: 'row' }, field('向き ', (() => { const s = el('select', { onchange: () => { k.orient = s.value; commit(); } }, el('option', { value: 'h', textContent: '横' }), el('option', { value: 'v', textContent: '縦' })); s.value = k.orient || 'h'; return s; })())));
+      K.append(el('p', { className: 'hint', textContent: 'Windows の音量・アプリごとの音量・Cast Frost の読み上げ・効果音は、次の段階で足します。' }));
     }
     if (k.type === 'display') {
       if (!k.display) k.display = { kind: 'clock' };
       const s = el('select', { onchange: () => { k.display.kind = s.value; commit(); } }); DISPLAYS.forEach(([v, t]) => s.append(el('option', { value: v, textContent: t }))); s.value = k.display.kind;
-      E.append(el('div', { className: 'row' }, field('出すもの ', s), ['counter', 'timer'].includes(k.display.kind) ? field('名前 ', textIn(k.display, 'name', 'マクロの「カウンター」「タイマー」と同じ名前', 14)) : null));
+      K.append(el('div', { className: 'row' }, field('出すもの ', s), ['counter', 'timer'].includes(k.display.kind) ? field('名前 ', textIn(k.display, 'name', 'マクロの「カウンター」「タイマー」と同じ名前', 14)) : null));
     }
     if (k.type === 'folder') {
       const s = el('select', { onchange: () => { k.folder = s.value; commit(); } }, ...D.folders.map(f => el('option', { value: f.id, textContent: '📁 ' + f.name }))); s.value = k.folder || '';
-      E.append(el('div', { className: 'row' }, field('開くフォルダー ', s), el('button', { type: 'button', className: 'btn sm', textContent: '開いて中を編集', onclick: () => openFolder(k.folder) })));
+      K.append(el('div', { className: 'row' }, field('開くフォルダー ', s), el('button', { type: 'button', className: 'btn sm', textContent: '開いて中を編集', onclick: () => openFolder(k.folder) })));
     }
     if (k.type === 'pagenav') {
       const s = el('select', { onchange: () => { k.nav = s.value; commit(); } }, el('option', { value: 'prev', textContent: '◀ 前のページ' }), el('option', { value: 'next', textContent: '▶ 次のページ' })); s.value = k.nav || 'next';
-      E.append(el('div', { className: 'row' }, field('行き先 ', s)));
+      K.append(el('div', { className: 'row' }, field('行き先 ', s)));
     }
     // ---- マクロ ----
     if (k.type !== 'slider' && k.type !== 'pagenav') {
       const tabs = k.type === 'toggle' ? [['on', '🟢 オンにした時'], ['off', '⚪ オフにした時']] : [['press', '👆 短く押す'], ['long', '✋ 長押し'], ['dbl', '✌ 2回押す']];
       if (!tabs.some(t => t[0] === evTab)) evTab = tabs[0][0];
-      E.append(el('div', { className: 'tabs' }, ...tabs.map(([v, t]) => el('button', { type: 'button', className: 'btn' + (evTab === v ? ' on' : ''), textContent: t + ((k.actions[v] || []).length ? ` (${k.actions[v].length})` : ''), onclick: () => { evTab = v; render(); } }))));
+      K.append(el('div', { className: 'tabs' }, ...tabs.map(([v, t]) => el('button', { type: 'button', className: 'btn' + (evTab === v ? ' on' : ''), textContent: t + ((k.actions[v] || []).length ? ` (${k.actions[v].length})` : ''), onclick: () => { evTab = v; render(); } }))));
       if (!k.actions[evTab]) k.actions[evTab] = [];
       const arr = k.actions[evTab];
-      E.append(actList(arr));
-      if (evTab === 'long') E.append(el('div', { className: 'row' }, field('長押しの長さ ', num(k, 'longMs', 300, 3000, 50, 'ミリ秒(初期値 600)'))));
-      E.append(el('h4', { textContent: 'やること' }), palette(arr));
+      K.append(actList(arr));
+      if (evTab === 'long') K.append(el('div', { className: 'row' }, field('長押しの長さ ', num(k, 'longMs', 300, 3000, 50, 'ミリ秒(初期値 600)'))));
+      K.append(el('h4', { textContent: 'やること' }), palette(arr));
       const busy = el('select', { onchange: () => { k.onBusy = busy.value; commit(false); } }, el('option', { value: 'ignore', textContent: '何もしない' }), el('option', { value: 'restart', textContent: '最初からやり直す' }), el('option', { value: 'stop', textContent: '止める' })); busy.value = k.onBusy || 'ignore';
       const err = el('select', { onchange: () => { k.onError = err.value; commit(false); } }, el('option', { value: 'continue', textContent: '残りを続ける' }), el('option', { value: 'stop', textContent: '残りを止める' })); err.value = k.onError || 'continue';
-      E.append(el('div', { className: 'row' }, field('動いている時にもう一度押したら ', busy), field('失敗した時 ', err)));
+      K.append(el('div', { className: 'row' }, field('動いている時にもう一度押したら ', busy), field('失敗した時 ', err)));
     }
-    E.append(el('div', { className: 'row' },
+    K.append(el('div', { className: 'row' },
       el('button', { type: 'button', className: 'btn', textContent: '⧉ 部品を複製(空いたマスへ)', onclick: () => { const { cols, rows } = dims(p); for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const s = `${r},${c}`; if (!keyAt(p, s)) { const nk = clone(k); nk.id = uid(); p.keys[s] = nk; sel = { slot: s }; return commit(); } } toast('空いたマスがありません'); } }),
       el('button', { type: 'button', className: 'btn ng', textContent: '🗑 部品を消す', onclick: () => { if (pinned) delete D.pinned[slot]; else delete p.keys[slot]; commit(); } })));
-    E.append(globalForm());
+    done();
   }
   function globalForm() {
     const box = el('div');
@@ -443,6 +468,13 @@
       o.useCast === false ? field('ポート ', num(o, 'port', 1, 65535, 1, '')) : null,
       o.useCast === false ? field('パスワード ', el('input', { type: 'password', value: o.pw || '', size: 12, oninput: ev => { o.pw = ev.target.value; commit(false); } })) : null,
       el('span', { className: 'hint', textContent: 'OBS:' + (OBS.state === 'on' ? '🟢 つながっています' : '⚪ ' + (OBS.error || 'つながっていません')) })));
+    box.append(el('h4', { textContent: '見本' }));
+    box.append(el('div', { className: 'row' }, el('button', { type: 'button', className: 'btn', textContent: '🎁 見本のページを足す', onclick: async () => {
+      const r = await API.samples(); if (!r) return;
+      r.pages.forEach(x => { x.name = '見本:' + x.name; D.pages.push(x); }); r.folders.forEach(x => D.folders.push(x));
+      Object.entries(r.pinned).forEach(([slot, kk]) => { if (!D.pinned[slot]) D.pinned[slot] = kk; });
+      commit(); toast('見本のページを足しました(要らなければページごと消せます)');
+    } }), el('span', { className: 'hint', textContent: 'いろいろな部品・やることを並べたページ。マイク・デスクトップ音声は OBS の名前が違えば直してください' })));
     box.append(el('h4', { textContent: '保存' }));
     box.append(el('div', { className: 'row' },
       el('button', { type: 'button', className: 'btn', textContent: '💾 書き出す', onclick: async () => { if (await API.exportDeck()) toast('書き出しました(OBS のパスワードは入れていません)'); } }),

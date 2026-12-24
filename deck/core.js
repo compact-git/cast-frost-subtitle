@@ -11,18 +11,50 @@ const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- 保存の形 ----------
-function sampleDeck() {
+/** 見本のページ(デモ):いろいろな部品・やることを並べておく。要らなければ消してもらう */
+function samplePages() {
   const k = (o) => Object.assign({ id: uid(), title: '', icon: '', color: '', actions: {} }, o);
-  const main = { id: uid(), name: 'メイン', cols: 5, rows: 3, keys: {} };
-  const folder = { id: uid(), name: '効果音', folder: true, cols: 5, rows: 3, keys: {} };
-  main.keys['0,0'] = k({ type: 'toggle', title: '配信', icon: '📡', bind: { kind: 'obs-stream' }, states: { on: { title: '配信中', color: '#dc2626' }, off: { title: '配信', color: '#334155' } } });
-  main.keys['0,1'] = k({ type: 'toggle', title: '録画', icon: '⏺', bind: { kind: 'obs-record' }, states: { on: { title: '録画中', color: '#dc2626' }, off: { title: '録画', color: '#334155' } } });
-  main.keys['0,2'] = k({ type: 'button', title: '全部止める', icon: '⏹', color: '#475569', actions: { press: [{ t: 'cf.stop' }] } });
-  main.keys['0,3'] = k({ type: 'folder', title: '効果音', icon: '📁', folder: folder.id });
-  main.keys['0,4'] = k({ type: 'display', title: '', icon: '', display: { kind: 'clock' }, color: '#0f172a' });
-  main.keys['1,0'] = k({ type: 'display', title: '配信', display: { kind: 'obs-elapsed' }, color: '#0f172a' });
-  main.keys['1,1'] = k({ type: 'display', title: 'CPU', display: { kind: 'cpu' }, color: '#0f172a' });
-  return { v: V, cols: 5, rows: 3, onTop: true, theme: 'dark', obs: { useCast: true, host: '127.0.0.1', port: 4455, pw: '' }, pages: [main], folders: [folder], pinned: {}, local: {}, counters: {} };
+  const red = '#dc2626', green = '#16a34a', dark = '#0f172a', gray = '#334155';
+  const main = { id: uid(), name: 'メイン', cols: 0, rows: 0, keys: {} };
+  const tools = { id: uid(), name: 'ツール', cols: 0, rows: 0, keys: {} };
+  const se = { id: uid(), name: '効果音', folder: true, cols: 0, rows: 0, keys: {} };
+  const cf = name => ({ t: 'cf.press', name });
+  // ---- メイン ----
+  main.keys['0,0'] = k({ type: 'toggle', title: '配信', icon: '📡', bind: { kind: 'obs-stream' }, states: { on: { title: '配信中', color: red }, off: { title: '配信', color: gray } } });
+  main.keys['0,1'] = k({ type: 'toggle', title: '録画', icon: '⏺', bind: { kind: 'obs-record' }, states: { on: { title: '録画中', color: red }, off: { title: '録画', color: gray } } });
+  main.keys['0,2'] = k({ type: 'toggle', title: 'マイク', icon: '🎤', bind: { kind: 'obs-mute', input: 'マイク' }, states: { on: { title: 'マイク', color: green }, off: { title: 'ミュート中', icon: '🔇', color: red } } });
+  main.keys['0,3'] = k({ type: 'slider', title: 'デスクトップ音声', bind: { kind: 'obs-volume', input: 'デスクトップ音声' }, orient: 'h' });
+  main.keys['0,4'] = k({ type: 'display', title: '', display: { kind: 'clock' }, color: dark });
+  main.keys['1,0'] = k({ type: 'button', title: '離席', icon: '🌙', color: '#4338ca', onBusy: 'ignore', actions: { press: [{ t: 'obs.mute', input: 'マイク', op: 'mute' }, { t: 'wait', s: 0.3 }, { t: 'par', items: [cf('離席中')] }] } });
+  main.keys['1,1'] = k({ type: 'button', title: 'ただいま', icon: '☀', color: '#b45309', actions: { press: [{ t: 'obs.mute', input: 'マイク', op: 'unmute' }, { t: 'cf.stop' }] } });
+  main.keys['1,2'] = k({ type: 'folder', title: '効果音', icon: '📁', folder: se.id });
+  main.keys['1,3'] = k({ type: 'button', title: 'ランダム', icon: '🎲', color: '#7c3aed', actions: { press: [{ t: 'random', items: [cf('草'), cf('拍手'), cf('ビックリ!')] }] } });
+  main.keys['1,4'] = k({ type: 'display', title: '配信', display: { kind: 'obs-elapsed' }, color: dark });
+  main.keys['2,0'] = k({ type: 'button', title: '全部止める', icon: '⏹', color: '#475569', actions: { press: [{ t: 'cf.stop' }] } });
+  main.keys['2,1'] = k({ type: 'button', title: '名場面を保存', icon: '⏪', actions: { press: [{ t: 'obs.replay', op: 'save' }] } });
+  main.keys['2,2'] = k({ type: 'button', title: 'スクショ', icon: '📸', actions: { press: [{ t: 'obs.shot' }] } });
+  main.keys['2,3'] = k({ type: 'display', title: 'CPU', display: { kind: 'cpu' }, color: dark });
+  // ---- 効果音(フォルダー。左上は ↩ 戻る) ----
+  [['0,1', '草', '🌱'], ['0,2', '拍手', '👏'], ['0,3', 'ブーイング', '👎'], ['0,4', 'ビックリ!', '😲'], ['1,0', '離席中', '🌙']].forEach(([slot, name, icon]) => {
+    se.keys[slot] = k({ type: name === '離席中' ? 'toggle' : 'button', title: name, icon, bind: name === '離席中' ? { kind: 'cf-on', name } : undefined, states: name === '離席中' ? { on: { color: '#0d9488' }, off: {} } : undefined, actions: name === '離席中' ? {} : { press: [cf(name)] } });
+  });
+  // ---- ツール ----
+  tools.keys['0,0'] = k({ type: 'display', title: 'カウンター', display: { kind: 'counter', name: 'デス' }, color: dark, actions: { press: [{ t: 'deck.counter', key: 'デス', op: 'inc' }], long: [{ t: 'deck.counter', key: 'デス', op: 'reset' }] } });
+  tools.keys['0,1'] = k({ type: 'button', title: '+1', icon: '➕', actions: { press: [{ t: 'deck.counter', key: 'デス', op: 'inc' }] } });
+  tools.keys['0,2'] = k({ type: 'button', title: '-1', icon: '➖', actions: { press: [{ t: 'deck.counter', key: 'デス', op: 'dec' }] } });
+  tools.keys['0,3'] = k({ type: 'display', title: 'タイマー', display: { kind: 'timer', name: 'タイマー' }, color: dark, actions: { press: [{ t: 'deck.timer', key: 'タイマー', op: 'toggle' }], dbl: [{ t: 'deck.timer', key: 'タイマー', op: 'reset' }] } });
+  tools.keys['0,4'] = k({ type: 'display', title: '録画', display: { kind: 'rec-elapsed' }, color: dark });
+  tools.keys['1,0'] = k({ type: 'toggle', title: '仮想カメラ', icon: '📷', bind: { kind: 'obs-vcam' }, states: { on: { color: green }, off: { color: gray } } });
+  tools.keys['1,1'] = k({ type: 'toggle', title: 'リプレイ', icon: '⏪', bind: { kind: 'obs-replay' }, states: { on: { title: 'リプレイ中', color: green }, off: { color: gray } } });
+  tools.keys['1,2'] = k({ type: 'toggle', title: 'スタジオ', icon: '🎞', bind: { kind: 'obs-studio' }, states: { on: { color: green }, off: { color: gray } } });
+  tools.keys['1,3'] = k({ type: 'button', title: '録画を一時停止', icon: '⏸', actions: { press: [{ t: 'obs.record', op: 'pausetoggle' }] } });
+  tools.keys['1,4'] = k({ type: 'display', title: '日付', display: { kind: 'date' }, color: dark });
+  tools.keys['2,0'] = k({ type: 'pagenav', nav: 'prev', title: '前のページ' });
+  return { pages: [main, tools], folders: [se], pinned: { '2,4': k({ type: 'pagenav', nav: 'next', title: '次のページ' }) } };
+}
+function sampleDeck() {
+  const p = samplePages();
+  return { v: V, cols: 5, rows: 3, onTop: true, theme: 'dark', obs: { useCast: true, host: '127.0.0.1', port: 4455, pw: '' }, pages: p.pages, folders: p.folders, pinned: p.pinned, local: {}, counters: {} };
 }
 function normalize(d) {
   const s = sampleDeck();
@@ -96,8 +128,9 @@ class Deck {
   }
   /** 画面で編集した Deck をまるごと受け取る */
   setDeck(d) {
-    const keepLocal = this.d.local, keepCounters = this.d.counters;
+    const keepLocal = this.d.local, keepCounters = this.d.counters, keepWin = this.d.win;
     this.d = normalize(d);
+    this.d.win = keepWin;   // 窓の位置・大きさは exe が持つ(画面から届いた古い値で上書きしない)
     if (!d.local) this.d.local = keepLocal;
     if (!d.counters) this.d.counters = keepCounters;
     this.save();
@@ -124,6 +157,9 @@ class Deck {
     this.cf.ready = true;
     this.cf.buttons = Array.isArray(d.buttons) ? d.buttons.slice(0, 500) : [];
     this.cf.on = Array.isArray(d.on) ? d.on : [];
+    let changed = false;   // 見本の「名前だけ」のつなぎ先を、ボタンの id に直す
+    allKeys(this.d).forEach(k => { if (k.bind && k.bind.kind === 'cf-on' && !k.bind.id && k.bind.name) { const b = this.cf.buttons.find(x => x.name === k.bind.name); if (b) { k.bind.id = b.id; changed = true; } } });
+    if (changed) { this.save(); this.notify('deck', this.d); }
     const onSet = new Set(this.cf.on);
     allKeys(this.d).forEach(k => { if (k.bind && k.bind.kind === 'cf-on') this.vals.set(bkey(k.bind), onSet.has(k.bind.id)); });
     if (d.obs && typeof d.obs === 'object') { this.castObs = d.obs; if (this.d.obs.useCast) this.obs.configure(d.obs); }
@@ -254,6 +290,13 @@ class Deck {
       if (k.bind.kind === 'obs-volume') { this.vals.set(bkey(k.bind), pct); await this.obs.request('SetInputVolume', { inputName: k.bind.input, inputVolumeDb: dbFromPct(pct) }); }
     } catch (e) { this.notify('fail', { id, message: String(e.message || e) }); }
   }
+  /** ⚡ 発動のボタン:id が無い時(見本など)は名前で探す */
+  cfId(a) {
+    if (a.id && (!this.cf.buttons.length || this.cf.buttons.some(b => b.id === a.id))) return a.id;
+    const b = a.name && this.cf.buttons.find(x => x.name === a.name);
+    if (b) return b.id;
+    throw new Error(`⚡ 発動のボタン「${a.name || a.id || ''}」が見つかりません`);
+  }
   cfSend(op, data) {
     if (!this.cf.ready) throw new Error('Cast Frost Web につながっていません');
     if (!this.o.cf(op, data)) throw new Error('Cast Frost Web に送れませんでした');
@@ -316,8 +359,8 @@ class Deck {
         const name = `${t.getFullYear()}${p2(t.getMonth() + 1)}${p2(t.getDate())}_${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}.png`;
         return R('SaveSourceScreenshot', { sourceName: sc, imageFormat: 'png', imageFilePath: path.join(dir, name) });
       }
-      case 'cf.press': return this.cfSend('press', { id: a.id });
-      case 'cf.set': return this.cfSend('set', { id: a.id, on: a.op !== 'off' });
+      case 'cf.press': return this.cfSend('press', { id: this.cfId(a) });
+      case 'cf.set': return this.cfSend('set', { id: this.cfId(a), on: a.op !== 'off' });
       case 'cf.stop': return this.cfSend('stop', {});
       case 'deck.page': case 'deck.folder': case 'deck.back': this.notify('nav', a); return;
       case 'deck.counter': { const c = this.d.counters; const id = a.key || ''; c[id] = a.op === 'reset' ? 0 : (Number(c[id]) || 0) + (a.op === 'dec' ? -1 : 1); this.save(); this.pushVals(); return; }
@@ -340,4 +383,4 @@ const ACT_NAME = {
   'cf.press': 'Cast Frost の ⚡ 発動', 'cf.set': 'Cast Frost の ⚡ 発動(出しっぱなし)', 'cf.stop': 'Cast Frost の ⏹', 'wait': '待つ',
   'deck.page': 'ページ', 'deck.folder': 'フォルダー', 'deck.back': '戻る', 'deck.counter': 'カウンター', 'deck.timer': 'タイマー',
 };
-module.exports = { Deck, sampleDeck, normalize, bkey, pctFromDb, dbFromPct, ACT_NAME };
+module.exports = { Deck, sampleDeck, samplePages, normalize, bkey, pctFromDb, dbFromPct, ACT_NAME };

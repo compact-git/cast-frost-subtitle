@@ -4,12 +4,12 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { Deck } = require('./core');
+const { Deck, samplePages } = require('./core');
 
 function init(E) {
   const { app, BrowserWindow, ipcMain, dialog, screen, nativeImage } = E;
   const file = path.join(app.getPath('userData'), 'deck.json');
-  let win = null, editing = false;
+  let win = null, editing = false, normal = null, rz = null;
   const send = (t, data) => { if (win && !win.isDestroyed()) win.webContents.send('deck:' + t, data); };
   const deck = new Deck({
     file, picturesDir: app.getPath('pictures'),
@@ -47,15 +47,17 @@ function init(E) {
     editing = !!on;
     if (!win) return;
     if (editing) {
-      deck.d.win = win.getBounds(); deck.save();
+      normal = win.getBounds(); deck.d.win = normal; deck.save();
       win.setFocusable(true); win.setAlwaysOnTop(false);
       const wa = screen.getDisplayMatching(win.getBounds()).workArea;
-      const w = Math.min(wa.width, Math.max(1100, deck.d.win.width + 520)), h = Math.min(wa.height, Math.max(720, deck.d.win.height + 200));
+      const w = Math.min(wa.width, Math.max(1100, normal.width + 520)), h = Math.min(wa.height, Math.max(720, normal.height + 200));
       win.setBounds({ x: wa.x + Math.round((wa.width - w) / 2), y: wa.y + Math.round((wa.height - h) / 2), width: w, height: h });
       win.show(); win.focus();
     } else {
       win.setFocusable(false);
-      if (deck.d.win) win.setBounds(deck.d.win);
+      const b = normal || deck.d.win;   // 編集の前の大きさに戻す
+      if (b) { win.setBounds(b); deck.d.win = b; deck.save(); }
+      normal = null;
       if (deck.d.onTop !== false) win.setAlwaysOnTop(true, 'floating');
       win.showInactive();
     }
@@ -69,7 +71,20 @@ function init(E) {
   ipcMain.handle('deck:lists', (_e, what, arg) => deck.lists(what, arg).catch(e => ({ error: String(e.message || e) })));
   ipcMain.on('deck:edit', (_e, on) => setEdit(on));
   ipcMain.on('deck:close', () => close());
+  // 窓の端・角をつかんで大きさを変える(枠の無い窓は、Windows の端の当たり判定が細いので自前で)
+  ipcMain.on('deck:resize', (_e, edge, dx, dy, phase) => {
+    if (!win || editing) return;
+    if (phase === 'start' || !rz) rz = { b: win.getBounds() };
+    const b = rz.b, minW = 160, minH = 120;
+    let { x, y, width, height } = b;
+    if (/r/.test(edge)) width = Math.max(minW, b.width + dx);
+    if (/b/.test(edge)) height = Math.max(minH, b.height + dy);
+    if (/l/.test(edge)) { width = Math.max(minW, b.width - dx); x = b.x + b.width - width; }
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) });
+    if (phase === 'end') { rz = null; deck.d.win = win.getBounds(); deck.save(); }
+  });
   ipcMain.on('deck:min', () => { if (win) win.minimize(); });
+  ipcMain.handle('deck:samples', () => samplePages());
   ipcMain.handle('deck:image', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'アイコンの画像', filters: [{ name: '画像', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }], properties: ['openFile'] });
     if (r.canceled || !r.filePaths[0]) return null;

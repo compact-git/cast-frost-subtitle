@@ -50,6 +50,16 @@ Cast Frost Web のフリップの部品「📺 Twitch 動画」で、配信者�
 - Cast Frost Web の翻訳で DeepL を選んでいる時、補助exe とつながっていれば、補助exe が DeepL を呼びます(v0.4.6〜)
 - 通信はこのPCから DeepL へ直接行います(Cloudflare などの中継は使いません)。キーは保存しません
 
+## 🎛 Deck(v0.5.0〜)
+- Stream Deck のようなボタンの窓です。トレイ →「🎛 Deck を開く」か **Ctrl+Alt+D** で出します
+- 窓は押しても手前にならない(ゲームから操作が外れない)。✏ で編集、ページ・フォルダー・どのページにも出す部品
+- 部品:ボタン(短く押す・長押し・2回押す)、トグルスイッチ、スライドバー、表示(時計・経過時間・CPU・カウンター・タイマー)
+- マクロ:順番に・同時に・ランダム・待つ。やることは OBS(シーン・配信・録画・ミュート・音量・ソースの表示・フィルター・リプレイバッファ・仮想カメラ・スタジオモード・スクリーンショット)、Cast Frost Web(⚡ 発動・⏹)、Deck(ページ・カウンター・タイマー)
+- 部品の状態は、つないだ相手(OBS・Cast Frost Web)の今の状態に合わせる
+- OBS には補助exe から直接つなぐ(OBS の WebSocket。接続先はふだんは Cast Frost Web から受け取る)
+- 設定は `%APPDATA%\Cast Frost 字幕\deck.json`。窓の中の「💾 書き出す / 📂 読み込む」でファイルにできる(OBS のパスワードは入れない)
+- 仕様は Cast Frost Web のプロジェクトの `cast-frost/deck-spec_v1.md`
+
 ## 安全のための仕組み
 - 待ち受けるのはこのPCの中(127.0.0.1)だけです。ほかのPCからはつながりません
 - 接続してよいページを限定しています(初期値:`https://cast.rider.tokyo`、`https://*.pages.dev`、`http://localhost:*`、`http://127.0.0.1:*`)
@@ -63,6 +73,7 @@ Cast Frost Web のフリップの部品「📺 Twitch 動画」で、配信者�
 
 ## ファイル
 - `main.js` 本体(透明・最前面の窓、トレイ、127.0.0.1 の WebSocket サーバー、Ctrl+Alt+C、全体ホットキー)
+- `deck/` 🎛 Deck(`main.js` 窓とやりとり、`core.js` 保存・状態・マクロ、`obs.js` OBS WebSocket、`deck.html`・`deck-ui.js`・`deck.css` 画面、`preload.js`)
 - `youtube.js` YouTube Live のチャットを読む(配信さがし・チャットの開始・続きの取得)
 - `overlay.html` / `overlay.js` 字幕を表示する窓
 - `preload.js` 窓と本体のやりとり
@@ -75,6 +86,8 @@ Cast Frost Web のフリップの部品「📺 Twitch 動画」で、配信者�
 - アプリ → exe:YouTube の最新アーカイブ `{ type:'yt', op:'latest', q, n }` → data `{ channel, items:[{ id, title, dur }] }`
 - アプリ → exe:YouTube の動画の情報 `{ type:'yt', op:'vinfo', v }` → data `{ videoId, start, end, live, channelId, title }`(start・end はミリ秒。アーカイブの時間へのリンク用)
 - アプリ → exe:DeepL `{ app:'castfrost', type:'deepl', reqId, path:'/v2/translate'|'/v2/usage', key, body }`(返事の data は `{ status, json }`)
+- アプリ → exe:Deck へ `{ type:'deck-info', buttons:[{ id, name, icon, mode, enabled }], on:[id], obs:{ host, port, pw } }`(変わった時)
+- exe → アプリ:Deck から `{ type:'deck', op:'press'|'set'|'stop'|'info', id, on }`
 - exe → アプリ:YouTube の返事 `{ type:'res', reqId, ok, data | error:{ code, status, message } }`
 - exe → アプリ:接続時 `{ app:'castfrost-exe', version, path, features:['subtitle','hotkeys','youtube'], hotkeysOn }`、登録結果 `{ type:'hotkeys-result', results:[{ id, accel, ok, reason }] }`(reason: invalid / duplicate / taken / off)、押された時 `{ type:'hotkey', id }`、再送のお願い `{ type:'hotkeys-request' }`
 
@@ -93,9 +106,10 @@ Outbound connections are made directly from this PC, only when the web app asks 
 - YouTube (www.youtube.com): reading live chat and listing the channel's latest stream archives (no API key)
 - DeepL (api.deepl.com / api-free.deepl.com): translation, only when the user has chosen DeepL and entered their own API key (the key is not stored)
 - Twitch / YouTube embedded players: shown in the subtitle window and the OBS player page
+- OBS WebSocket (usually on this PC): only for the Deck window, to the address the user set in Cast Frost Web
 It does not send any data to the developer.
 - On every launch, it registers the `castfrost://` URL scheme for the current user (`HKCU\Software\Classes\castfrost`) so that Cast Frost Web can start it.
-- Settings are stored in `%APPDATA%\Cast Frost 字幕\config.json`.
+- Settings are stored in `%APPDATA%\Cast Frost 字幕\config.json` (Deck: `deck.json`).
 
 ## License
 このアプリ自体も MIT ライセンスです(`LICENSE`、Copyright (c) 2026 compact)。

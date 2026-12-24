@@ -14,7 +14,7 @@
   const TW_SRC = ['clips', 'videos', 'list', 'ytLatest'], TW_PERIOD = ['week', 'month', 'year', 'all'], TW_VTYPE = ['all', 'archive', 'highlight', 'upload'], TW_ORDER = ['expand', 'random', 'inOrder'];
   const PLATES = ['solid', 'grad', 'none'];
   const PARTICLE_MODES = ['confetti', 'rain', 'burst', 'float', 'snow'];
-  const VARS = ['name', 'num', 'unit', 'amount', 'currency', 'message', 'count', 'months', 'tier', 'reward', 'viewers', 'level', 'kind'];
+  const VARS = ['name', 'num', 'unit', 'amount', 'currency', 'message', 'count', 'months', 'tier', 'reward', 'viewers', 'level', 'kind', 'elapsed'];
 
   // ================= 形と値の範囲のチェック(AIの出力・読み込んだファイルにも使う) =================
   const num = (v, min, max, def) => { v = Number(v); return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def; };
@@ -87,6 +87,11 @@
   /** {name} などを差し込む */
   function fill(text, vars) {
     return String(text || '').replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] != null && vars[k] !== '' ? String(vars[k]) : (VARS.includes(k) ? '' : m)));
+  }
+  /** {elapsed}:出してからの時間(vars.since があればその時刻から)。0:42 / 1:02:05 の形 */
+  function fmtElapsed(ms) {
+    const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = t % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(sec).padStart(2, '0');
   }
 
   // ================= 描画 =================
@@ -293,7 +298,12 @@
       outer.appendChild(inner);
       if (L.type === 'text') {
         const t = doc.createElement('div'); t.className = 'cfx-text';
-        t.textContent = fill(L.text, vars);
+        if (/\{elapsed\}/.test(L.text)) {
+          const t0 = Number(vars.since) > 0 ? Number(vars.since) : Date.now();
+          const upd = () => { t.textContent = fill(L.text.replace(/\{elapsed\}/g, fmtElapsed(Date.now() - t0)), vars); };
+          upd();
+          const iv = win.setInterval(() => { if (!t.isConnected && (stopped || released)) { win.clearInterval(iv); return; } upd(); }, 500);
+        } else t.textContent = fill(L.text, vars);
         Object.assign(t.style, { fontFamily: `'${L.font}',sans-serif`, fontSize: L.size + 'px', color: L.color, maxWidth: (L.maxW / 100 * W) + 'px',
           WebkitTextStroke: L.strokeW ? `${L.strokeW}px ${L.stroke}` : '', background: L.bg !== 'transparent' ? L.bg : '', padding: L.bg !== 'transparent' ? '.15em .5em' : '', borderRadius: '.3em' });
         inner.appendChild(t);
@@ -605,5 +615,5 @@
       { type: 'text', text: 'パチパチパチ!', y: 50, size: 110, color: '#ffffff', stroke: '#ea580c', strokeW: 12, in: 'pop', loop: 'bounce' } ] },
   ];
 
-  root.CFFx = { MOVES, PLATES, renderWidgets, ANCHORS, THEMES, W, H, FONTS, ANIM_IN, ANIM_OUT, LOOPS, LAYER_TYPES, PARTICLE_MODES, VARS, validate, fill, play, mount, TEMPLATES };
+  root.CFFx = { MOVES, PLATES, renderWidgets, ANCHORS, THEMES, W, H, FONTS, ANIM_IN, ANIM_OUT, LOOPS, LAYER_TYPES, PARTICLE_MODES, VARS, validate, fill, fmtElapsed, play, mount, TEMPLATES };
 })(typeof window !== 'undefined' ? window : globalThis);

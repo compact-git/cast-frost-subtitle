@@ -1,4 +1,4 @@
-/* Yomi Frost Web - 字幕レンダラー(アプリ内プレビュー / 小窓 / 将来のOBS・補助exeで共通利用) */
+/* Cast Frost Web - 字幕レンダラー(アプリ内プレビュー / 小窓 / 将来のOBS・補助exeで共通利用) */
 (function (root) {
   'use strict';
 

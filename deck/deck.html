@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>🎛 Cast Frost Deck</title>
+<link rel="stylesheet" href="deck.css">
+</head>
+<body data-theme="dark">
+<header id="top">
+  <button type="button" id="back" class="tb" hidden title="フォルダーから戻る">↩</button>
+  <span id="pname" class="pname"></span>
+  <span class="dots"><span id="dObs" class="dot" title="OBS">OBS</span><span id="dCf" class="dot" title="Cast Frost Web">CF</span></span>
+  <span class="grow"></span>
+  <button type="button" id="bEdit" class="tb" title="編集する">✏</button>
+  <button type="button" id="bMin" class="tb" title="しまう">─</button>
+  <button type="button" id="bClose" class="tb" title="閉じる(タスクトレイから開き直せます)">✕</button>
+</header>
+<div id="wrap">
+  <main id="stage"><div id="grid"></div>
+    <nav id="pager" hidden><button type="button" id="pPrev" class="tb">◀</button><span id="pNum"></span><button type="button" id="pNext" class="tb">▶</button></nav>
+  </main>
+  <aside id="editor" hidden></aside>
+</div>
+<div id="toast" hidden></div>
+<script src="deck-ui.js"></script>
+</body>
+</html>

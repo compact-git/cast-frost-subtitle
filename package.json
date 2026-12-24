@@ -1,8 +1,8 @@
 {
   "name": "cast-frost-subtitle",
   "productName": "Cast Frost 字幕",
-  "version": "0.4.9",
-  "description": "Cast Frost Web の字幕を自分の画面に枠なし・透明・最前面で表示し、エフェクトの全体ホットキー、YouTube Live のチャットの読み取り、OBS 用の動画プレーヤー(フリップの Twitch 動画)を受け持つ補助アプリ",
+  "version": "0.5.0",
+  "description": "Cast Frost Web の字幕を自分の画面に枠なし・透明・最前面で表示し、エフェクトの全体ホットキー、YouTube Live のチャットの読み取り、OBS 用の動画プレーヤー(フリップの Twitch 動画)と、🎛 Deck(Stream Deck 風のマクロランチャー)を受け持つ補助アプリ",
   "main": "main.js",
   "author": "compact",
   "license": "MIT",
@@ -35,7 +35,14 @@
       "tray.png",
       "tray@2x.png",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "deck/main.js",
+      "deck/core.js",
+      "deck/obs.js",
+      "deck/preload.js",
+      "deck/deck.html",
+      "deck/deck.css",
+      "deck/deck-ui.js"
     ],
     "directories": {
       "output": "dist",

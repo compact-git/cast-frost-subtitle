@@ -14,6 +14,7 @@ const fs = require('fs');
 const http = require('http');
 const { WebSocketServer } = require('ws');
 const youtube = require('./youtube');
+const deckMod = require('./deck/main');
 
 const VERSION = app.getVersion();
 const NAME = 'Cast Frost 字幕';
@@ -27,6 +28,8 @@ const DEFAULT_PORT = 50230;                // Yomi Frost 字幕(50210)と同時�
 const EXE_PATH = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 const DEFAULT_ORIGINS = ['https://cast.rider.tokyo', 'https://*.pages.dev', 'http://localhost:*', 'http://127.0.0.1:*'];
 const MAX_HOTKEYS = 40;
+const DECK_SHORTCUT = 'Control+Alt+D';      // 🎛 Deck の窓を出す・しまう
+let deck = null, quitting = false;
 
 // ---------- 設定(ユーザーデータのフォルダに保存) ----------
 let cfgPath = '';
@@ -131,7 +134,7 @@ function setHotkeys(list) {
     const id = String(k && k.id || '').slice(0, 64), accel = String(k && k.accel || '');
     if (!id) continue;
     if (!validAccel(accel)) { results.push({ id, accel, ok: false, reason: 'invalid' }); continue; }
-    if (accel.toLowerCase() === SHORTCUT.toLowerCase() || hotkeys.has(accel)) { results.push({ id, accel, ok: false, reason: 'duplicate' }); continue; }
+    if (accel.toLowerCase() === SHORTCUT.toLowerCase() || accel.toLowerCase() === DECK_SHORTCUT.toLowerCase() || hotkeys.has(accel)) { results.push({ id, accel, ok: false, reason: 'duplicate' }); continue; }
     let ok = false;
     try { ok = globalShortcut.register(accel, () => fireHotkey(id)); } catch (e) { ok = false; }
     if (ok) hotkeys.set(accel, { id, label: String(k.label || '').slice(0, 40) });
@@ -181,6 +184,11 @@ async function deeplRequest(ws, d) {
   finally { deeplBusy--; }
 }
 
+/** 🎛 Deck の窓を出す・しまう(次に起動した時も同じにする) */
+function toggleDeck() {
+  if (!deck) return;
+  if (deck.isOpen) deck.close(); else deck.open();
+}
 function setHotkeysOn(on) {
   cfg.hotkeysOn = !!on; saveCfg();
   if (!on) clearHotkeys();
@@ -205,6 +213,8 @@ function buildMenu() {
     { label: '📋 動画プレーヤーの URL をコピー(OBS のブラウザソース用)', click: () => clipboard.writeText(`http://localhost:${cfg.port}/player`) },
     { type: 'separator' },
     { label: '字幕を表示する', type: 'checkbox', checked: cfg.visible !== false, click: m => setVisible(m.checked) },
+    { label: `🎛 Deck を${deck && deck.isOpen ? '閉じる' : '開く'}(Ctrl+Alt+D)`, click: () => toggleDeck() },
+    { type: 'separator' },
     { label: `位置とサイズを調整する(${SHORTCUT_LABEL})`, type: 'checkbox', checked: editing, click: m => setEditing(m.checked) },
     { label: '画面いっぱいに戻す', click: resetBounds },
     {
@@ -294,12 +304,13 @@ function startServer() {
     }
     clients++; sendState(); buildMenu();
     // 保存場所(表示用)と、ホットキー・YouTube・動画プレーヤーに対応していることをアプリに伝える
-    ws.send(JSON.stringify({ app: EXE_ID, version: VERSION, path: EXE_PATH, features: ['subtitle', 'hotkeys', 'youtube', 'player', 'fx', 'obspages', 'overlay-http', 'deepl', 'ytlatest', 'ytvinfo'], hotkeysOn: cfg.hotkeysOn !== false, playerUrl: `http://localhost:${cfg.port}/player`, players: players.size }));
+    ws.send(JSON.stringify({ app: EXE_ID, version: VERSION, path: EXE_PATH, features: ['subtitle', 'hotkeys', 'youtube', 'player', 'fx', 'obspages', 'overlay-http', 'deepl', 'ytlatest', 'ytvinfo', 'elapsed', 'deck'], hotkeysOn: cfg.hotkeysOn !== false, playerUrl: `http://localhost:${cfg.port}/player`, players: players.size }));
     if (lastPayload && win) win.webContents.send('payload', lastPayload);
     ws.on('message', raw => {
       let d; try { d = JSON.parse(String(raw)); } catch (e) { return; }
       if (!d || d.app !== APP_ID) return;
       if (d.type === 'yt') { ytRequest(ws, d); return; }
+      if (d.type === 'deck-info') { if (deck) deck.onAppMessage(d); return; }
       if (d.type === 'deepl') { deeplRequest(ws, d); return; }
       if (d.type === 'vid') { onVid(d); return; }
       if (d.type === 'obs-pages') { saveObsPages(d.pages); try { ws.send(JSON.stringify({ app: EXE_ID, type: 'obs-pages-ok', have: OBS_PAGES.filter(k => obsPages[k]) })); } catch (e) {} return; }
@@ -316,7 +327,7 @@ function startServer() {
     });
     ws.on('close', () => {
       clients = Math.max(0, clients - 1);
-      if (!clients) { clearHotkeys(); vids.clear(); toPlayers({ app: EXE_ID, type: 'vid', cmd: 'stopAll' }); }   // アプリを閉じたら、ホットキーを外し、流している動画も止める
+      if (!clients) { if (deck) deck.onAppDown(); clearHotkeys(); vids.clear(); toPlayers({ app: EXE_ID, type: 'vid', cmd: 'stopAll' }); }   // アプリを閉じたら、ホットキーを外し、流している動画も止める
       sendState(); buildMenu();
     });
   });
@@ -362,6 +373,9 @@ else {
     tray.on('click', () => tray.popUpContextMenu());
     buildMenu();
     if (!globalShortcut.register(SHORTCUT, () => setEditing(!editing))) console.warn('shortcut taken:', SHORTCUT);
+    deck = deckMod.init({ app, BrowserWindow, ipcMain, dialog, screen, nativeImage, toApps, EXE_ID, onChange: () => { if (!quitting && deck) { cfg.deckOpen = deck.isOpen; saveCfg(); } buildMenu(); } });
+    if (!globalShortcut.register(DECK_SHORTCUT, toggleDeck)) console.warn('shortcut taken:', DECK_SHORTCUT);
+    if (cfg.deckOpen) deck.open();
     ipcMain.on('end-edit', () => setEditing(false));
     // 字幕の窓の演出から:素材がほしい・クリップの動画ファイルの URL がほしい → アプリに頼む
     ipcMain.on('fx-need', (_e, ids) => toApps({ app: EXE_ID, type: 'fx-need', ids: Array.isArray(ids) ? ids.slice(0, 50).map(String) : [] }));
@@ -369,6 +383,7 @@ else {
     screen.on('display-removed', () => { if (!cfg.bounds && win) win.setBounds(fullBounds()); buildMenu(); });
     screen.on('display-added', buildMenu);
   });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); if (wss) wss.close(); if (server) server.close(); });
+  app.on('before-quit', () => { quitting = true; });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); if (deck) deck.dispose(); if (wss) wss.close(); if (server) server.close(); });
   app.on('window-all-closed', () => app.quit());
 }

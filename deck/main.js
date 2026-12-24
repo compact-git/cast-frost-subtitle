@@ -4,7 +4,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
-const { Deck, samplePages } = require('./core');
+const { Deck } = require('./core');
 
 function init(E) {
   const { app, BrowserWindow, ipcMain, dialog, screen, nativeImage } = E;
@@ -84,7 +84,6 @@ function init(E) {
     if (phase === 'end') { rz = null; deck.d.win = win.getBounds(); deck.save(); }
   });
   ipcMain.on('deck:min', () => { if (win) win.minimize(); });
-  ipcMain.handle('deck:samples', () => samplePages());
   ipcMain.handle('deck:image', async () => {
     const r = await dialog.showOpenDialog(win, { title: 'アイコンの画像', filters: [{ name: '画像', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'] }], properties: ['openFile'] });
     if (r.canceled || !r.filePaths[0]) return null;

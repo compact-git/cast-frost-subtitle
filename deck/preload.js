@@ -12,7 +12,6 @@ contextBridge.exposeInMainWorld('deckAPI', {
   resize: (edge, dx, dy, phase) => ipcRenderer.send('deck:resize', edge, dx, dy, phase),
   min: () => ipcRenderer.send('deck:min'),
   image: () => ipcRenderer.invoke('deck:image'),
-  samples: () => ipcRenderer.invoke('deck:samples'),
   exportDeck: () => ipcRenderer.invoke('deck:export'),
   importDeck: () => ipcRenderer.invoke('deck:import'),
   on,

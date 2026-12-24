@@ -227,7 +227,7 @@
   const DISPLAYS = [['clock', '🕐 時計'], ['date', '📅 日付'], ['obs-elapsed', '📡 配信の経過時間(OBS)'], ['rec-elapsed', '⏺ 録画の経過時間(OBS)'], ['cpu', '🧮 CPU 使用率(OBS)'], ['counter', '🔢 カウンター'], ['timer', '⏱ タイマー・ストップウォッチ']];
   const ACTS = [
     ['OBS', [['obs.scene', '🎬 シーンの切り替え'], ['obs.stream', '📡 配信'], ['obs.record', '⏺ 録画'], ['obs.mute', '🎤 音声のミュート'], ['obs.volume', '🔊 音声の音量'], ['obs.visible', '👁 ソースの表示'], ['obs.filter', '✨ フィルター'], ['obs.replay', '⏪ リプレイバッファ'], ['obs.vcam', '📷 仮想カメラ'], ['obs.preview', '🎞 プレビューのシーン(スタジオモード)'], ['obs.transition', '🔁 スタジオモードの切り替え'], ['obs.shot', '📸 スクリーンショット']]],
-    ['Cast Frost', [['cf.press', '⚡ 発動のボタンを押す'], ['cf.set', '⚡ 出しっぱなしを出す/消す'], ['cf.stop', '⏹ 演出・発動を全部止める']]],
+    ['Cast Frost', [['cf.press', '⚡ 発動のボタンを押す'], ['cf.set', '⚡ 出しっぱなしを出す/消す'], ['cf.stop', '⏹ 演出・発動を全部止める'], ['cf.fx', '🎆 演出を出す(見本の名前・金額で)']]],
     ['Deck', [['wait', '⏱ 待つ'], ['seq', '⬇ 順番に(グループ)'], ['par', '⇉ 同時に(グループ)'], ['random', '🎲 ランダム(グループから1つ)'], ['deck.page', '📄 ページへ'], ['deck.folder', '📁 フォルダーを開く'], ['deck.back', '↩ 戻る'], ['deck.counter', '🔢 カウンター'], ['deck.timer', '⏱ タイマー']]],
   ];
   const ACT_LABEL = Object.fromEntries(ACTS.flatMap(g => g[1]));
@@ -255,8 +255,8 @@
     return box;
   }
   /** ⚡ 発動のボタンを選ぶ。見本など名前だけの時は、その名前で探す */
-  function cfPick(a) {
-    const b = pick(a, 'id', 'cf', '', 'ボタン');
+  function cfPick(a, what) {
+    const b = pick(a, 'id', what || 'cf', '', what === 'cffx' ? '演出' : 'ボタン');
     if (a.id || !a.name) return b;
     return el('span', {}, el('span', { className: 'hint', textContent: `「${a.name}」(名前で探す)→ ` }), b);
   }
@@ -274,6 +274,7 @@
       case 'obs.visible': return [pick(a, 'scene', 'scenes', '', 'シーン名', render), a.scene ? pick(a, 'source', 'items', a.scene, 'ソース名') : el('span', { className: 'hint', textContent: '(シーンを選ぶとソースが出ます)' }), opSel(a, [['toggle', '切り替え'], ['show', '出す'], ['hide', '隠す']], 'toggle')];
       case 'obs.filter': return [pick(a, 'source', 'sources', '', 'ソース名', render), a.source ? pick(a, 'filter', 'filters', a.source, 'フィルター名') : el('span', { className: 'hint', textContent: '(ソースを選ぶとフィルターが出ます)' }), opSel(a, [['toggle', '切り替え'], ['on', 'オン'], ['off', 'オフ']], 'toggle'), el('span', { className: 'hint', textContent: '戻すまで' }), num(a, 'secs', 0, 3600, 0.5, '秒(0=戻さない)')];
       case 'obs.shot': return [el('span', { className: 'hint', textContent: '今の配信画面を「ピクチャ\\Cast Frost Deck」に保存' })];
+      case 'cf.fx': return [cfPick(a, 'cffx')];
       case 'cf.press': return [cfPick(a)];
       case 'cf.set': return [cfPick(a), opSel(a, [['on', '出す'], ['off', '消す']], 'on')];
       case 'wait': return [num(a, 's', 0, 3600, 0.1, '秒')];
@@ -468,13 +469,6 @@
       o.useCast === false ? field('ポート ', num(o, 'port', 1, 65535, 1, '')) : null,
       o.useCast === false ? field('パスワード ', el('input', { type: 'password', value: o.pw || '', size: 12, oninput: ev => { o.pw = ev.target.value; commit(false); } })) : null,
       el('span', { className: 'hint', textContent: 'OBS:' + (OBS.state === 'on' ? '🟢 つながっています' : '⚪ ' + (OBS.error || 'つながっていません')) })));
-    box.append(el('h4', { textContent: '見本' }));
-    box.append(el('div', { className: 'row' }, el('button', { type: 'button', className: 'btn', textContent: '🎁 見本のページを足す', onclick: async () => {
-      const r = await API.samples(); if (!r) return;
-      r.pages.forEach(x => { x.name = '見本:' + x.name; D.pages.push(x); }); r.folders.forEach(x => D.folders.push(x));
-      Object.entries(r.pinned).forEach(([slot, kk]) => { if (!D.pinned[slot]) D.pinned[slot] = kk; });
-      commit(); toast('見本のページを足しました(要らなければページごと消せます)');
-    } }), el('span', { className: 'hint', textContent: 'いろいろな部品・やることを並べたページ。マイク・デスクトップ音声は OBS の名前が違えば直してください' })));
     box.append(el('h4', { textContent: '保存' }));
     box.append(el('div', { className: 'row' },
       el('button', { type: 'button', className: 'btn', textContent: '💾 書き出す', onclick: async () => { if (await API.exportDeck()) toast('書き出しました(OBS のパスワードは入れていません)'); } }),

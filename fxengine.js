@@ -35,13 +35,15 @@
     else { img = lin('to right') + ',' + lin('to bottom'); comp = 'x'; }
     el.style.webkitMaskImage = img; el.style.maskImage = img;
     el.style.webkitMaskRepeat = 'no-repeat'; el.style.maskRepeat = 'no-repeat';
+    el.style.webkitMaskPosition = 'center'; el.style.maskPosition = 'center';
     if (comp) { el.style.webkitMaskComposite = 'source-in'; el.style.maskComposite = 'intersect'; }
   }
-  // object-fit:contain だと箱に余白ができ、マスクの端が絵の端と合わない。絵の縦横比が分かったら、箱を絵の大きさに縮める(見た目の位置・大きさは同じ)
+  // object-fit:contain だと箱に余白ができ、マスクの端が絵の端と合わない。絵の縦横比が分かったら、マスクを絵の大きさにして真ん中に置く
+  // (箱の大きさは変えない。変えると、置き場所の計算に使った箱の大きさとずれて、絵が横・縦にずれる)
   function fitBox(el, bw, bh, nw, nh) {
     if (!nw || !nh) return;
-    const k = Math.min(bw / nw, bh / nh);
-    el.style.width = (nw * k) + 'px'; el.style.height = (nh * k) + 'px';
+    const k = Math.min(bw / nw, bh / nh), sz = (nw * k) + 'px ' + (nh * k) + 'px';
+    el.style.webkitMaskSize = sz; el.style.maskSize = sz;
   }
   function cleanLayer(l, errors, i) {
     if (!l || typeof l !== 'object') { errors.push(`${i + 1}番目の部品の形が正しくありません`); return null; }

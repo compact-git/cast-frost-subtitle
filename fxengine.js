@@ -23,6 +23,26 @@
   const color = (v, def) => (typeof v === 'string' && /^(#[0-9a-fA-F]{3,8}|transparent)$/.test(v.trim()) ? v.trim() : def);
   const bool = (v, def) => (typeof v === 'boolean' ? v : def);
   const id = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v) ? v : '');
+  const FEATHER = ['off', 'rect', 'ellipse', 'lr', 'tb'];
+  // 端をぼかすマスク。要素の箱(=画像・動画の見えている所)の端から f% を、だんだん透明にする
+  function featherMask(el, shape, f) {
+    if (!shape || shape === 'off') return;
+    const lin = dir => `linear-gradient(${dir},transparent 0%,#000 ${f}%,#000 ${100 - f}%,transparent 100%)`;
+    let img, comp = '';
+    if (shape === 'ellipse') img = `radial-gradient(ellipse 50% 50% at 50% 50%,#000 ${Math.max(0, 100 - 2 * f)}%,transparent 100%)`;
+    else if (shape === 'lr') img = lin('to right');
+    else if (shape === 'tb') img = lin('to bottom');
+    else { img = lin('to right') + ',' + lin('to bottom'); comp = 'x'; }
+    el.style.webkitMaskImage = img; el.style.maskImage = img;
+    el.style.webkitMaskRepeat = 'no-repeat'; el.style.maskRepeat = 'no-repeat';
+    if (comp) { el.style.webkitMaskComposite = 'source-in'; el.style.maskComposite = 'intersect'; }
+  }
+  // object-fit:contain だと箱に余白ができ、マスクの端が絵の端と合わない。絵の縦横比が分かったら、箱を絵の大きさに縮める(見た目の位置・大きさは同じ)
+  function fitBox(el, bw, bh, nw, nh) {
+    if (!nw || !nh) return;
+    const k = Math.min(bw / nw, bh / nh);
+    el.style.width = (nw * k) + 'px'; el.style.height = (nh * k) + 'px';
+  }
   function cleanLayer(l, errors, i) {
     if (!l || typeof l !== 'object') { errors.push(`${i + 1}番目の部品の形が正しくありません`); return null; }
     const type = l.type;
@@ -40,8 +60,10 @@
     });
     // 画像・動画の大きさ:size=100 で「元の縦横比のまま画面いっぱい」(はみ出さない最大)。古い w(画面の横幅に対する%)は size に読み替える
     const size = (def) => num(l.size != null ? l.size : l.w, 1, 300, def);
-    if (type === 'image') Object.assign(o, { asset: id(l.asset), emoji: str(l.emoji, 16, ''), size: size(l.asset ? 100 : 30) });
-    if (type === 'video') Object.assign(o, { asset: id(l.asset), size: size(100), volume: num(l.volume, 0, 1, 0.8), chroma: bool(l.chroma, false) });
+    // 端をぼかす(v0.9.11):fShape は off / rect(4辺)/ ellipse(楕円)/ lr(左右だけ)/ tb(上下だけ)、feather は端からの幅(%)
+    const fea = () => ({ fShape: oneOf(l.fShape, FEATHER, 'off'), feather: num(l.feather, 1, 50, 15) });
+    if (type === 'image') Object.assign(o, { asset: id(l.asset), emoji: str(l.emoji, 16, ''), size: size(l.asset ? 100 : 30) }, fea());
+    if (type === 'video') Object.assign(o, { asset: id(l.asset), size: size(100), volume: num(l.volume, 0, 1, 0.8), chroma: bool(l.chroma, false) }, fea());
     if (type === 'sound') Object.assign(o, { asset: id(l.asset), volume: num(l.volume, 0, 1, 0.8) });
     if (type === 'particles') Object.assign(o, { emoji: str(l.emoji, 40, '🎉🎊✨'), asset: id(l.asset), count: num(l.count, 1, 200, 40), mode: oneOf(l.mode, PARTICLE_MODES, 'confetti'), size: num(l.size, 8, 300, 56) });
     if (type === 'flash') Object.assign(o, { color: color(l.color, '#ffffff'), power: num(l.power, 0, 1, 0.7) });
@@ -309,12 +331,20 @@
         inner.appendChild(t);
       } else if (L.type === 'image') {
         const u = asset(L.asset);
-        if (u) { const im = doc.createElement('img'); im.src = u; Object.assign(im.style, { width: (L.size / 100 * W) + 'px', height: (L.size / 100 * H) + 'px', objectFit: 'contain', display: 'block' }); inner.appendChild(im); }
+        if (u) {
+          const im = doc.createElement('img'), bw = L.size / 100 * W, bh = L.size / 100 * H;
+          Object.assign(im.style, { width: bw + 'px', height: bh + 'px', objectFit: 'contain', display: 'block' });
+          if (L.fShape && L.fShape !== 'off') { im.onload = () => fitBox(im, bw, bh, im.naturalWidth, im.naturalHeight); featherMask(im, L.fShape, L.feather); }
+          im.src = u; inner.appendChild(im);
+        }
         else { const s = doc.createElement('div'); s.textContent = L.emoji || '⭐'; s.style.fontSize = (L.size / 100 * H * 0.85) + 'px'; s.style.lineHeight = '1'; inner.appendChild(s); }
       } else if (L.type === 'video') {
         const u = asset(L.asset); if (!u) return;
         const v = doc.createElement('video'); v.src = u; v.muted = !!opts.muted || L.volume === 0; v.volume = L.volume; v.playsInline = true; v.loop = life === Infinity;
-        Object.assign(v.style, { width: (L.size / 100 * W) + 'px', height: (L.size / 100 * H) + 'px', objectFit: 'contain', display: 'block' }); inner.appendChild(v); media.push(v);
+        const bw = L.size / 100 * W, bh = L.size / 100 * H;
+        Object.assign(v.style, { width: bw + 'px', height: bh + 'px', objectFit: 'contain', display: 'block' });
+        if (L.fShape && L.fShape !== 'off') { v.addEventListener('loadedmetadata', () => fitBox(v, bw, bh, v.videoWidth, v.videoHeight)); featherMask(v, L.fShape, L.feather); }
+        inner.appendChild(v); media.push(v);
         v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
       } else if (L.type === 'board') {
         inner.appendChild(boardEl(doc, L));
